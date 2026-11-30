@@ -58,16 +58,619 @@ function register_page(): void {
             $pdo->commit();log_event('REGISTERED','Student registration created; awaiting email verification',$uid,$username);$_SESSION['pending_user_id']=$uid;issue_otp($uid,'register',$email);flash('Registration saved. Enter the 6-digit code sent to your email.','success');go('otp',['purpose'=>'register']);
         }catch(Throwable $ex){if(isset($pdo)&&$pdo instanceof PDO&&$pdo->inTransaction())$pdo->rollBack();$error=public_error_message($ex);$fieldMap=['ID Number'=>'id_number','First Name'=>'first_name','Middle Name'=>'middle_name','Family Name'=>'family_name','Name Extension'=>'name_extension','Birthdate'=>'birthdate','Purok/Street'=>'street','Barangay'=>'barangay','City/Municipality'=>'municipality_city','Province'=>'province','Country'=>'country','ZIP Code'=>'zip_code','Email Address'=>'email','email address'=>'email','Username'=>'username','Password'=>'password','Re-enter Password'=>'confirm_password','Student Number'=>'student_number','Guardian Contact Number'=>'guardian_contact','Guardian Contact'=>'guardian_contact','Mismatch Password'=>'confirm_password','Course/Program'=>'course_program','year level'=>'year_level','semester'=>'enrollment_semester','course or program'=>'course_program','available semester'=>'enrollment_semester','at least 18'=>'birthdate','Municipality City'=>'municipality_city','CAPTCHA'=>'captcha'];foreach($fieldMap as $needle=>$fieldName){if(stripos($error,$needle)!==false){$GLOBALS['fieldErrors'][$fieldName]=$error;break;}}}
     }
-    page_header('Student Registration');show_flash();if($error)err($error);if(!empty($_SESSION['pending_user_id']))echo '<p class="alert warning">Your account was created but the email code may not have been delivered. <a href="index.php?page=otp&amp;purpose=register">Continue to email verification</a>.</p>'; 
-    ?><form method="post" class="panel-form" id="registerForm"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><input class="hp" name="website" tabindex="-1" autocomplete="off"><h2>Personal Information</h2><div class="grid">
-    <?php field('ID Number *','id_number','text',$_POST['id_number']??'','placeholder="xxxx-xxxx" maxlength="9" required');field('First Name *','first_name','text',$_POST['first_name']??'','maxlength="50" required');field('Middle Name (optional)','middle_name','text',$_POST['middle_name']??'','maxlength="50"');field('Family Name *','family_name','text',$_POST['family_name']??'','maxlength="50" required');?><label>Name Extension <span class="optional">(optional)</span><select name="name_extension"><option value="">None</option><?php foreach(['Jr.','Sr.','Other'] as $x):?><option><?=e($x)?></option><?php endforeach;?></select></label><label id="extensionOtherWrap" hidden>Other Name Extension<input name="name_extension_other" maxlength="5" placeholder="I, II, III, IV, IX, X"></label><?php field('Birthdate *','birthdate','date',$_POST['birthdate']??'','max="'.date('Y-m-d',strtotime('-18 years')).'" required');?><label>Age (automatic/read-only)<input id="agePreview" readonly placeholder="Calculated from birthdate"></label></div>
-    <h2>Address</h2><div class="grid"><?php foreach(['street'=>'Purok/Street','barangay'=>'Barangay','municipality_city'=>'Municipality/City','province'=>'Province','country'=>'Country'] as $k=>$v)field($v.' *',$k,'text',$_POST[$k]??'','maxlength="50" required');?><?php field('ZIP Code *','zip_code','text',$_POST['zip_code']??'','maxlength="4" inputmode="numeric" required');?></div>
-    <h2>Account Information</h2><div class="grid"><?php field('Email Address *','email','email',$_POST['email']??'','maxlength="100" required');field('Username *','username','text',$_POST['username']??'','id="usernameField" minlength="6" maxlength="20" required');echo '<small id="usernameStatus" aria-live="polite"></small>'; ?><label>Password *<input type="password" name="password" id="password" minlength="8" maxlength="64" required><small id="strengthText">Password strength: —</small><?php if(!empty($GLOBALS['fieldErrors']['password'])):?><small class="field-error"><?=e($GLOBALS['fieldErrors']['password'])?></small><?php endif;?></label><?php field('Re-enter Password *','confirm_password','password','','minlength="8" maxlength="64" required');?></div>
-    <h2>School Information</h2><div class="grid"><?php field('Student Number *','student_number','text',$_POST['student_number']??'','placeholder="2026-0001" maxlength="9" required');?><label>Course/Program *<select name="course_program" required><option value="">Select</option><?php foreach(['BSIT','BSCS','BSIS','BSA','BSBA','Other'] as $x):?><option><?=e($x)?></option><?php endforeach;?></select></label><label>Year Level *<select name="year_level" required><option value="">Select</option><?php foreach(['1st Year','2nd Year','3rd Year','4th Year','5th Year'] as $x):?><option><?=e($x)?></option><?php endforeach;?></select></label><label>Enrollment Semester *<select name="enrollment_semester" required><option value="">Select</option><?php foreach(['1st Semester','2nd Semester','Summer'] as $x):?><option><?=e($x)?></option><?php endforeach;?></select></label><?php field('Parent/Guardian Contact * (encrypted)','guardian_contact','tel',$_POST['guardian_contact']??'','placeholder="09XXXXXXXXX" maxlength="11" required');?></div>
-    <h2>Security Questions</h2><p>Select three different questions and provide an answer for each.</p><?php $qs=db()->query('SELECT question_id,question_text FROM security_questions WHERE is_active=1 ORDER BY question_id')->fetchAll();for($i=0;$i<3;$i++):?><div class="security-question-row"><label>Security Question <?=($i+1)?> *<select name="security_question_id[]" class="security-question-select" required><option value="">Choose a question</option><?php foreach($qs as $q):?><option value="<?= (int)$q['question_id'] ?>"><?=e($q['question_text'])?></option><?php endforeach;?></select></label><?php field('Answer *','security_answer[]','text','','minlength="2" maxlength="50" required'); ?></div><?php endfor;?>
-    <h2>Privacy Notice</h2><p class="notice">We collect your identity, contact, address, school and guardian contact details to create and secure your student account, prepare tuition assessments, monitor payments, and provide account recovery. Guardian contact is encrypted using AES-256-GCM. Passwords and security answers are hashed. Access is limited by role. Records are retained only as required for school operations and applicable law. For privacy concerns, contact the school system administrator.</p><label class="check"><input type="checkbox" name="privacy_consent" value="1" required><span>I have read the Privacy Notice and agree to the collection and processing of my personal data in accordance with the Data Privacy Act of 2012 (RA 10173).</span></label>
-    <div class="captcha"><img src="index.php?page=captcha" alt="CAPTCHA"><button type="button" class="secondary refresh-captcha">Refresh CAPTCHA</button></div><?php field('Enter CAPTCHA *','captcha','text','','maxlength="5" required autocomplete="off"');?>
-    <button type="submit">Create Student Account</button><p class="small">Already registered? <a href="index.php?page=login">Log in</a></p></form><?php page_footer();
+   page_header('Student Registration');
+show_flash();
+if($error)err($error);
+if(!empty($_SESSION['pending_user_id']))echo '<p class="alert warning">Your account was created but the email code may not have been delivered. <a href="index.php?page=otp&amp;purpose=register">Continue to email verification</a>.</p>';
+?>
+
+<style>
+.register-wizard-step[hidden] {
+    display: none !important;
+}
+
+.register-wizard-progress {
+    margin-bottom: 20px;
+}
+
+.register-wizard-progress .progress-track {
+    width: 100%;
+    height: 8px;
+    background: #e5e5e5;
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.register-wizard-progress .progress-fill {
+    height: 100%;
+    width: 20%;
+    background: #7b61ff;
+    border-radius: 20px;
+    transition: width .3s ease;
+}
+
+.register-wizard-controls {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.register-wizard-controls button {
+    min-width: 100px;
+}
+
+.register-wizard-step-label {
+    margin-bottom: 10px;
+    font-weight: 600;
+}
+</style>
+
+<form method="post" class="panel-form" id="registerForm" novalidate>
+
+<input type="hidden" name="csrf_token" value="<?=e(csrf())?>">
+<input class="hp" name="website" tabindex="-1" autocomplete="off">
+
+<div class="register-wizard-progress">
+    <div class="register-wizard-step-label">
+        Step <span id="wizardStepNumber">1</span> of 5
+    </div>
+
+    <div class="progress-track">
+        <div class="progress-fill" id="wizardProgress"></div>
+    </div>
+</div>
+
+
+<!-- STEP 1: PERSONAL INFORMATION -->
+
+<section class="register-wizard-step" data-step="1">
+
+<h2>Personal Information</h2>
+
+<div class="grid">
+
+<?php
+field('ID Number *','id_number','text',$_POST['id_number']??'','placeholder="xxxx-xxxx" maxlength="9" required');
+
+field('First Name *','first_name','text',$_POST['first_name']??'','placeholder="e.g. Juan" maxlength="50" required');
+
+field('Middle Name (optional)','middle_name','text',$_POST['middle_name']??'','placeholder="e.g. Miguel" maxlength="50"');
+
+field('Family Name *','family_name','text',$_POST['family_name']??'','placeholder="e.g. Dela Cruz" maxlength="50" required');
+?>
+
+<label>Name Extension <span class="optional">(optional)</span>
+<select name="name_extension">
+<option value="">None</option>
+<?php foreach(['Jr.','Sr.','Other'] as $x):?>
+<option><?=e($x)?></option>
+<?php endforeach;?>
+</select>
+</label>
+
+<label id="extensionOtherWrap" hidden>
+Other Name Extension
+<input name="name_extension_other" maxlength="5" placeholder="I, II, III, IV, IX, X">
+</label>
+
+<?php
+field('Birthdate *','birthdate','date',$_POST['birthdate']??'','max="'.date('Y-m-d',strtotime('-18 years')).'" required');
+?>
+
+<label>Age (automatic/read-only)
+<input id="agePreview" readonly placeholder="Calculated from birthdate">
+</label>
+
+</div>
+
+<div class="register-wizard-controls">
+    <span></span>
+    <button type="button" class="wizard-next">Next</button>
+</div>
+
+</section>
+
+
+<!-- STEP 2: ADDRESS -->
+
+<section class="register-wizard-step" data-step="2" hidden>
+
+<h2>Address</h2>
+
+<div class="grid">
+
+<?php
+field('Purok/Street *','street','text',$_POST['street']??'','placeholder="e.g. Purok 2, Main Street" maxlength="50" required');
+
+field('Barangay *','barangay','text',$_POST['barangay']??'','placeholder="e.g. San Roque" maxlength="50" required');
+
+field('Municipality/City *','municipality_city','text',$_POST['municipality_city']??'','placeholder="e.g. Davao City" maxlength="50" required');
+
+field('Province *','province','text',$_POST['province']??'','placeholder="e.g. Davao del Sur" maxlength="50" required');
+
+field('Country *','country','text',$_POST['country']??'','placeholder="e.g. Philippines" maxlength="50" required');
+
+field('ZIP Code *','zip_code','text',$_POST['zip_code']??'','placeholder="e.g. 8000" maxlength="4" inputmode="numeric" required');
+?>
+
+</div>
+
+<div class="register-wizard-controls">
+    <button type="button" class="wizard-prev secondary">Previous</button>
+    <button type="button" class="wizard-next">Next</button>
+</div>
+
+</section>
+
+
+<!-- STEP 3: ACCOUNT INFORMATION -->
+
+<section class="register-wizard-step" data-step="3" hidden>
+
+<h2>Account Information</h2>
+
+<div class="grid">
+
+<?php
+field('Email Address *','email','email',$_POST['email']??'','placeholder="e.g. juan@gmail.com" maxlength="100" required');
+
+field('Username *','username','text',$_POST['username']??'','id="usernameField" placeholder="e.g. juan (6-20 characters)" minlength="6" maxlength="20" required');
+
+echo '<small id="usernameStatus" aria-live="polite"></small>';
+?>
+
+<label>Password *
+<input type="password" name="password" id="password" placeholder="Minimum 8 characters" minlength="8" maxlength="64" required>
+
+<small id="strengthText">Password strength: —</small>
+
+<?php if(!empty($GLOBALS['fieldErrors']['password'])):?>
+<small class="field-error"><?=e($GLOBALS['fieldErrors']['password'])?></small>
+<?php endif;?>
+</label>
+
+<?php
+field('Re-enter Password *','confirm_password','password','','placeholder="Re-enter your password" minlength="8" maxlength="64" required');
+?>
+
+</div>
+
+<div class="register-wizard-controls">
+    <button type="button" class="wizard-prev secondary">Previous</button>
+    <button type="button" class="wizard-next">Next</button>
+</div>
+
+</section>
+
+
+<!-- STEP 4: SCHOOL INFORMATION -->
+
+<section class="register-wizard-step" data-step="4" hidden>
+
+<h2>School Information</h2>
+
+<div class="grid">
+
+<?php
+field('Student Number *','student_number','text',$_POST['student_number']??'','placeholder="2026-0001" maxlength="9" required');
+?>
+
+<label>Course/Program *
+<select name="course_program" required>
+<option value="">Select</option>
+<?php foreach(['BSIT','BSCS','BSIS','BSA','BSBA','Other'] as $x):?>
+<option><?=e($x)?></option>
+<?php endforeach;?>
+</select>
+</label>
+
+<label>Year Level *
+<select name="year_level" required>
+<option value="">Select</option>
+<?php foreach(['1st Year','2nd Year','3rd Year','4th Year','5th Year'] as $x):?>
+<option><?=e($x)?></option>
+<?php endforeach;?>
+</select>
+</label>
+
+<label>Enrollment Semester *
+<select name="enrollment_semester" required>
+<option value="">Select</option>
+<?php foreach(['1st Semester','2nd Semester','Summer'] as $x):?>
+<option><?=e($x)?></option>
+<?php endforeach;?>
+</select>
+</label>
+
+<?php
+field('Parent/Guardian Contact * (encrypted)','guardian_contact','tel',$_POST['guardian_contact']??'','placeholder="09XXXXXXXXX" maxlength="11" required');
+?>
+
+</div>
+
+<div class="register-wizard-controls">
+    <button type="button" class="wizard-prev secondary">Previous</button>
+    <button type="button" class="wizard-next">Next</button>
+</div>
+
+</section>
+
+
+<!-- STEP 5: SECURITY QUESTIONS -->
+
+<section class="register-wizard-step" data-step="5" hidden>
+
+<h2>Security Questions</h2>
+
+<p>Select three different questions and provide an answer for each.</p>
+
+<?php
+$qs=db()->query('SELECT question_id,question_text FROM security_questions WHERE is_active=1 ORDER BY question_id')->fetchAll();
+
+for($i=0;$i<3;$i++):
+?>
+
+<div class="security-question-row">
+
+<label>Security Question <?=($i+1)?> *
+<select name="security_question_id[]" class="security-question-select" required>
+<option value="">Choose a question</option>
+<?php foreach($qs as $q):?>
+<option value="<?= (int)$q['question_id'] ?>"><?=e($q['question_text'])?></option>
+<?php endforeach;?>
+</select>
+</label>
+
+<?php
+field('Answer *','security_answer[]','text','','placeholder="e.g. Blue" minlength="2" maxlength="50" required');
+?>
+
+</div>
+
+<?php endfor;?>
+
+<h2>Privacy Notice</h2>
+
+<p class="notice">
+We collect your identity, contact, address, school and guardian contact details to create and secure your student account, prepare tuition assessments, monitor payments, and provide account recovery. Guardian contact is encrypted using AES-256-GCM. Passwords and security answers are hashed. Access is limited by role. Records are retained only as required for school operations and applicable law. For privacy concerns, contact the school system administrator.
+</p>
+
+<label class="check">
+<input type="checkbox" name="privacy_consent" value="1" required>
+<span>I have read the Privacy Notice and agree to the collection and processing of my personal data in accordance with the Data Privacy Act of 2012 (RA 10173).</span>
+</label>
+
+<div class="captcha">
+<img src="index.php?page=captcha" alt="CAPTCHA">
+<button type="button" class="secondary refresh-captcha">Refresh CAPTCHA</button>
+</div>
+
+<?php
+field('Enter CAPTCHA *','captcha','text','','maxlength="5" required autocomplete="off"');
+?>
+
+<div class="register-wizard-controls">
+    <button type="button" class="wizard-prev secondary">Previous</button>
+    <button type="submit">Create Student Account</button>
+</div>
+
+<p class="small">
+Already registered? <a href="index.php?page=login">Log in</a>
+</p>
+
+</section>
+
+</form>
+
+
+<script>
+(function () {
+    const form = document.getElementById('registerForm');
+    if (!form) return;
+
+    const steps = Array.from(
+        form.querySelectorAll('.register-wizard-step')
+    );
+
+    const stepNumber = document.getElementById('wizardStepNumber');
+    const progress = document.getElementById('wizardProgress');
+
+    let currentStep = 0;
+
+    function showStep(index) {
+        if (index < 0 || index >= steps.length) return;
+
+        currentStep = index;
+
+        steps.forEach((step, i) => {
+            step.hidden = i !== index;
+        });
+
+        stepNumber.textContent = String(index + 1);
+        progress.style.width =
+            ((index + 1) / steps.length * 100) + '%';
+    }
+
+        function validateStep(index) {
+        const step = steps[index];
+        const fields = step.querySelectorAll('input, select, textarea');
+
+        // Reuse the existing field-error message style
+        function showError(field, message) {
+            clearError(field);
+
+            const error = document.createElement('small');
+            error.className = 'field-error';
+            error.textContent = message;
+
+            field.insertAdjacentElement('afterend', error);
+            field.dataset.validationError = '1';
+            return false;
+        }
+
+        function clearError(field) {
+            const next = field.nextElementSibling;
+
+            if (next && next.classList.contains('field-error')) {
+                next.remove();
+            }
+
+            delete field.dataset.validationError;
+        }
+
+        function check(field, message, condition) {
+            clearError(field);
+
+            if (!condition) {
+                return showError(field, message);
+            }
+
+            return true;
+        }
+
+        for (const field of fields) {
+            if (field.type === 'hidden') continue;
+            clearError(field);
+
+            if (field.required && !field.value.trim()) {
+                return showError(field, 'This field is required.');
+            }
+        }
+
+        // STEP 1: PERSONAL INFORMATION
+        if (index === 0) {
+            const id = step.querySelector('[name="id_number"]');
+            const first = step.querySelector('[name="first_name"]');
+            const middle = step.querySelector('[name="middle_name"]');
+            const family = step.querySelector('[name="family_name"]');
+
+            if (!check(id, 'ID Number must follow xxxx-xxxx.', /^[0-9]{4}-[0-9]{4}$/.test(id.value.trim()))) return false;
+
+            for (const field of [first, middle, family]) {
+                if (!field || !field.value.trim()) {
+                    if (field === middle) continue;
+                    return showError(field, 'This name field is required.');
+                }
+
+                const value = field.value.trim();
+
+                if (value.length < 2 || value.length > 50)
+                    return showError(field, 'Name must contain 2–50 characters.');
+
+                if (/[0-9]/.test(value))
+                    return showError(field, 'Numbers are not allowed.');
+
+                if (/[^\p{L} ]/u.test(value))
+                    return showError(field, 'Special characters are not allowed.');
+
+                if (/  /.test(value))
+                    return showError(field, 'Double spaces are not allowed.');
+
+                if (/(.)\1\1/u.test(value))
+                    return showError(field, 'Three consecutive identical letters are not allowed.');
+
+                if (value === value.toUpperCase())
+                    return showError(field, 'Do not use all capital letters.');
+
+                if (!/^\p{Lu}/u.test(value))
+                    return showError(field, 'First letter must be capital.');
+
+                const title = value.toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase());
+
+                if (value !== title)
+                    return showError(field, 'Capitalize the first letter of each name.');
+            }
+
+            const birth = step.querySelector('[name="birthdate"]');
+
+            if (birth && birth.value) {
+                const date = new Date(birth.value + 'T00:00:00');
+                const today = new Date();
+
+                let age = today.getFullYear() - date.getFullYear();
+                const monthDiff = today.getMonth() - date.getMonth();
+
+                if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < date.getDate())) {
+                    age--;
+                }
+
+                if (date >= today)
+                    return showError(birth, 'Birthdate must be in the past.');
+
+                if (age < 18)
+                    return showError(birth, 'You must be at least 18 years old.');
+            }
+
+            const extension = step.querySelector('[name="name_extension"]');
+            const other = step.querySelector('[name="name_extension_other"]');
+
+            if (extension && extension.value === 'Other' && other) {
+                if (!/^(I|II|III|IV|IX|X)$/i.test(other.value.trim()))
+                    return showError(other, 'Enter a valid name extension.');
+            }
+        }
+
+        // STEP 2: ADDRESS
+        if (index === 1) {
+            const street = step.querySelector('[name="street"]');
+
+            if (street.value.trim().length < 3 ||
+                street.value.trim().length > 50 ||
+                !/^[\p{L}0-9]+(?: [\p{L}0-9]+)*$/u.test(street.value.trim())) {
+                return showError(street, 'Purok/Street must contain 3–50 letters, numbers and single spaces.');
+            }
+
+            for (const name of ['barangay', 'municipality_city', 'province', 'country']) {
+                const field = step.querySelector(`[name="${name}"]`);
+                const value = field.value.trim();
+
+                if (value.length < 2 || value.length > 50 ||
+                    !/^\p{L}+(?: \p{L}+)*$/u.test(value)) {
+                    return showError(field, 'Use 2–50 letters and single spaces only.');
+                }
+
+                const title = value.toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase());
+
+                if (value !== title)
+                    return showError(field, 'Use Title Case.');
+            }
+
+            const zip = step.querySelector('[name="zip_code"]');
+
+            if (!/^[0-9]{4}$/.test(zip.value.trim()))
+                return showError(zip, 'ZIP Code must contain exactly 4 digits.');
+        }
+
+        // STEP 3: ACCOUNT INFORMATION
+        if (index === 2) {
+            const email = step.querySelector('[name="email"]');
+            const username = step.querySelector('[name="username"]');
+            const password = step.querySelector('[name="password"]');
+            const confirm = step.querySelector('[name="confirm_password"]');
+
+            if (!email.checkValidity())
+                return showError(email, 'Enter a valid email address.');
+
+            if (!/^[A-Za-z][A-Za-z0-9]{5,19}$/.test(username.value.trim()))
+                return showError(username, 'Username must be 6–20 letters or numbers and start with a letter.');
+
+            if (password.value.length < 8 || password.value.length > 64 ||
+                !/[A-Z]/.test(password.value) ||
+                !/[a-z]/.test(password.value) ||
+                !/[0-9]/.test(password.value) ||
+                !/[^A-Za-z0-9]/.test(password.value)) {
+                return showError(password, 'Password must contain uppercase, lowercase, number and special character.');
+            }
+
+            if (password.value !== confirm.value)
+                return showError(confirm, 'Passwords do not match.');
+        }
+
+        // STEP 4: SCHOOL INFORMATION
+        if (index === 3) {
+            const student = step.querySelector('[name="student_number"]');
+            const guardian = step.querySelector('[name="guardian_contact"]');
+
+            if (!/^[0-9]{4}-[0-9]{4}$/.test(student.value.trim()))
+                return showError(student, 'Student Number must follow XXXX-XXXX.');
+
+            if (!/^09[0-9]{9}$/.test(guardian.value.trim()))
+                return showError(guardian, 'Contact must contain 11 digits and start with 09.');
+        }
+
+        // STEP 5: SECURITY QUESTIONS
+        if (index === 4) {
+            const questions = Array.from(step.querySelectorAll('[name="security_question_id[]"]'));
+            const selected = questions.map(q => q.value);
+
+            if (selected.some(v => !v))
+                return showError(questions.find(q => !q.value), 'Choose a security question.');
+
+            if (new Set(selected).size !== 3)
+                return showError(questions[2], 'Choose three different security questions.');
+
+            const answers = step.querySelectorAll('[name="security_answer[]"]');
+
+            for (const answer of answers) {
+                const value = answer.value.trim();
+
+                if (value.length < 2 || value.length > 50 ||
+                    !/^[\p{L}]+(?: \p{L}+)*$/u.test(value) ||
+                    /(.)\1\1/u.test(value)) {
+                    return showError(answer, 'Answer must be 2–50 letters with single spaces only.');
+                }
+            }
+
+            const captcha = step.querySelector('[name="captcha"]');
+
+            if (!captcha.value.trim())
+                return showError(captcha, 'CAPTCHA is required.');
+
+            const consent = step.querySelector('[name="privacy_consent"]');
+
+            if (!consent.checked)
+                return showError(consent, 'You must agree to the Privacy Notice.');
+        }
+
+        return true;
+    }
+        form.querySelectorAll('input, select, textarea').forEach(field => {
+        field.addEventListener('input', function () {
+            const error = field.nextElementSibling;
+
+            if (error && error.classList.contains('field-error')) {
+                error.remove();
+            }
+        });
+
+        field.addEventListener('change', function () {
+            const error = field.nextElementSibling;
+
+            if (error && error.classList.contains('field-error')) {
+                error.remove();
+            }
+        });
+    });
+
+    form.querySelectorAll('.wizard-next').forEach(button => {
+        button.addEventListener('click', function () {
+            if (validateStep(currentStep)) {
+                showStep(currentStep + 1);
+            }
+        });
+    });
+
+    form.querySelectorAll('.wizard-prev').forEach(button => {
+        button.addEventListener('click', function () {
+            showStep(currentStep - 1);
+        });
+    });
+
+    form.addEventListener('submit', function (event) {
+        for (let i = 0; i < steps.length; i++) {
+            const fields = steps[i].querySelectorAll(
+                'input, select, textarea'
+            );
+
+            for (const field of fields) {
+                if (field.type === 'hidden') continue;
+
+                if (!field.checkValidity()) {
+                    event.preventDefault();
+                    showStep(i);
+                    field.reportValidity();
+                    return;
+                }
+            }
+        }
+    });
+
+    showStep(0);
+})();
+</script>
+
+<?php page_footer(); 
 }
 
 function login_page(): void {
@@ -202,6 +805,29 @@ function login_page(): void {
 
     if ($error) {
         err($error);
+    }
+
+    // Show the account's accumulated failed-login count after an attempted login.
+    $attemptDisplayCount = null;
+    $attemptDisplayUsername = trim((string)($_POST['username'] ?? ''));
+    if ($attemptDisplayUsername !== '') {
+        $attemptQuery = db()->prepare('SELECT failed_login_count, locked_until FROM users WHERE username=? LIMIT 1');
+        $attemptQuery->execute([$attemptDisplayUsername]);
+        $attemptData = $attemptQuery->fetch();
+        if ($attemptData) {
+            $attemptDisplayCount = (int)$attemptData['failed_login_count'];
+        }
+    }
+
+    if ($attemptDisplayCount !== null && $attemptDisplayCount > 0) {
+        $attemptLabel = $attemptDisplayCount < 3
+            ? $attemptDisplayCount . '/3 failed attempts'
+            : ($attemptDisplayCount < 6
+                ? $attemptDisplayCount . '/6 failed attempts — Tier 1 lockout after 3 attempts (15 seconds)'
+                : ($attemptDisplayCount < 9
+                    ? $attemptDisplayCount . '/9 failed attempts — Tier 2 lockout after 6 attempts (30 seconds)'
+                    : '9/9 failed attempts — Tier 3 lockout (60 seconds)'));
+        echo '<div class="alert warning" role="status"><strong>Failed login attempts: ' . $attemptDisplayCount . '</strong><p>' . e($attemptLabel) . '</p></div>';
     }
 
     if (!empty($_SESSION['pending_user_id'])) {
@@ -363,11 +989,23 @@ function login_page(): void {
 }
 function send_lock_alert(array $user,int $count,int $seconds): void { try{$subject=APP_NAME.' — Account security alert';$body='<h2>Account temporarily locked</h2><p>Failed attempts: '.(int)$count.'</p><p>Time (Philippine time): '.e(date('Y-m-d H:i:s')).'</p><p>IP: '.e(client_ip()).'</p><p>Browser: '.e(browser_agent()).'</p><p>Lock duration: '.(int)$seconds.' seconds. If this was not you, reset your password now. Use Forgot Password: '.e(APP_URL.'/index.php?page=forgot').'</p>';send_plain_security_email($user['email'],$subject,$body);log_event('ALERT_EMAIL_SENT','Lockout alert sent',(int)$user['user_id'],$user['username']);}catch(Throwable $e){log_event('ALERT_EMAIL_FAILED','Lockout alert email could not be sent',(int)$user['user_id'],$user['username']);error_log('[lock alert] '.$e->getMessage());}}
 function send_plain_security_email(string $to,string $subject,string $html): void { $autoload=dirname(__DIR__).'/vendor/autoload.php';if(!is_file($autoload))throw new RuntimeException('PHPMailer unavailable');require_once $autoload;$m=new PHPMailer\PHPMailer\PHPMailer(true);$m->isSMTP();$m->Host=(string)envv('SMTP_HOST','127.0.0.1');$m->Port=(int)envv('SMTP_PORT','1025');$secure=(string)envv('SMTP_ENCRYPTION','');if($secure!=='')$m->SMTPSecure=$secure;$m->SMTPAuth=(string)envv('SMTP_USER','')!=='';if($m->SMTPAuth){$m->Username=(string)envv('SMTP_USER');$m->Password=(string)envv('SMTP_PASS');}$m->setFrom((string)envv('SMTP_FROM','no-reply@example.test'),(string)envv('SMTP_FROM_NAME',APP_NAME));$m->addAddress($to);$m->isHTML(true);$m->Subject=$subject;$m->Body=$html;$m->send();}
+function recovery_steps(int $active): void {
+    $labels=['Username','Security Question','OTP Verification','Change Password'];
+    echo '<div class="recovery-steps" style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;width:100%;max-width:680px;margin:20px auto 28px;padding:0 8px;">';
+    foreach($labels as $i=>$label){$n=$i+1;$done=$n<=$active;$color=$done?'#7c3aed':'#d1d5db';$text=$done?'#6d28d9':'#6b7280';
+      echo '<div style="flex:1;min-width:0;text-align:center;position:relative;">';
+      if($i>0) echo '<div style="position:absolute;height:3px;background:'.($n<=$active?'#8b5cf6':'#e5e7eb').';width:calc(100% - 24px);right:calc(50% + 12px);top:15px;"></div>';
+      echo '<div style="position:relative;z-index:1;margin:0 auto 8px;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:'.$color.';color:'.($done?'#fff':'#374151').';font-weight:700;">'.$n.'</div>';
+      echo '<div style="font-size:12px;line-height:1.25;color:'.$text.';font-weight:'.($done?'600':'400').';">'.e($label).'</div></div>';
+    }
+    echo '</div>';
+}
+
 function otp_page(): void {
     $purpose=(string)($_GET['purpose']??'login');if(!in_array($purpose,['register','login','reset'],true))go('login');$error='';$uid=(int)($_SESSION['pending_user_id']??0);if(!$uid)go('login');
     if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();try{if(is_ip_blocked())throw new RuntimeException('This IP address is temporarily blocked. Please try again after 10 minutes.');$code=trim((string)($_POST['otp']??''));if(!preg_match('/^[0-9]{6}$/',$code))throw new RuntimeException('Enter the 6-digit verification code.');$s=db()->prepare('SELECT * FROM otp_challenges WHERE user_id=? AND purpose=? AND verified_at IS NULL ORDER BY otp_id DESC LIMIT 1');$s->execute([$uid,$purpose]);$otp=$s->fetch();if(!$otp||strtotime($otp['expires_at'])<=time()||(int)$otp['attempts']>=3)throw new RuntimeException('The code is expired or no longer valid. Request a new code.');if(!password_verify($code,$otp['otp_hash'])){db()->prepare('UPDATE otp_challenges SET attempts=attempts+1 WHERE otp_id=?')->execute([$otp['otp_id']]);$nm=db()->prepare('SELECT username FROM users WHERE user_id=?');$nm->execute([$uid]);record_failure('OTP_FAILED',$uid,(string)$nm->fetchColumn());if((int)$otp['attempts']+1>=3)throw new RuntimeException('Three incorrect attempts. This code has been cancelled. Request a new code.');throw new RuntimeException('Incorrect verification code.');}db()->prepare('UPDATE otp_challenges SET verified_at=NOW() WHERE otp_id=?')->execute([$otp['otp_id']]);if($purpose==='register'){db()->prepare('UPDATE users SET email_verified_at=NOW(),account_status=\'active\' WHERE user_id=?')->execute([$uid]);$nm=db()->prepare('SELECT username FROM users WHERE user_id=?');$nm->execute([$uid]);log_event('ACCOUNT_VERIFIED','Student email address verified',$uid,(string)$nm->fetchColumn());unset($_SESSION['pending_user_id']);flash('Email verified. You can now log in.','success');go('login');}if($purpose==='login'){session_regenerate_id(true);$_SESSION['user_id']=$uid;$_SESSION['last_activity']=time();db()->prepare('UPDATE users SET failed_login_count=0,locked_until=NULL,last_login_at=NOW() WHERE user_id=?')->execute([$uid]);$user=db()->prepare('SELECT username FROM users WHERE user_id=?');$user->execute([$uid]);log_event('LOGIN_SUCCESS','User completed OTP login',$uid,(string)$user->fetchColumn());unset($_SESSION['pending_user_id'],$_SESSION['login_fail_count'],$_SESSION['login_lock_until']);go('dashboard');}if($purpose==='reset'){$_SESSION['reset_authorized_user_id']=$uid;unset($_SESSION['pending_user_id']);go('change_password');}}catch(Throwable $e){$error=public_error_message($e);}}
     $lim=db()->prepare('SELECT sent_at FROM email_resend_limits WHERE user_id=? AND purpose=? ORDER BY sent_at DESC LIMIT 1');$lim->execute([$uid,$purpose]);$lastSent=$lim->fetchColumn();$remaining=$lastSent?max(0,60-(time()-strtotime((string)$lastSent))):0;$countQ=db()->prepare('SELECT COUNT(*) FROM email_resend_limits WHERE user_id=? AND purpose=? AND is_resend=1 AND sent_at>=DATE_SUB(NOW(),INTERVAL 15 MINUTE)');$countQ->execute([$uid,$purpose]);$limitReached=(int)$countQ->fetchColumn()>=3;
-    page_header('Email Verification');show_flash();if($error)err($error);?><form method="post" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><p>Enter the 6-digit code sent to your registered email. It expires in 5 minutes.</p><?php field('Verification Code *','otp','text','','inputmode="numeric" maxlength="6" required');?><button>Verify Code</button></form><form method="post" action="index.php?page=resend_otp&amp;purpose=<?=e($purpose)?>" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><button class="secondary" id="resendOtpButton" type="submit" <?=$remaining>0||$limitReached?'disabled':''?>>Resend code</button><small id="resendOtpCountdown" data-remaining="<?=$remaining?>" data-limit="<?=$limitReached?'1':'0'?>"><?=$limitReached?'Maximum 3 OTP resends reached in 15 minutes.':($remaining>0?'You can resend in '.$remaining.' seconds.':'You may request another code.')?></small></form><?php page_footer();
+    page_header('Email Verification');show_flash();if($error)err($error);?><form method="post" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><?php if($purpose==='reset')recovery_steps(3); ?><p>Enter the 6-digit code sent to your registered email. It expires in 5 minutes.</p><?php field('Verification Code *','otp','text','','inputmode="numeric" maxlength="6" required');?><button>Verify Code</button></form><form method="post" action="index.php?page=resend_otp&amp;purpose=<?=e($purpose)?>" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><button class="secondary" id="resendOtpButton" type="submit" <?=$remaining>0||$limitReached?'disabled':''?>>Resend code</button><small id="resendOtpCountdown" data-remaining="<?=$remaining?>" data-limit="<?=$limitReached?'1':'0'?>"><?=$limitReached?'Maximum 3 OTP resends reached in 15 minutes.':($remaining>0?'You can resend in '.$remaining.' seconds.':'You may request another code.')?></small></form><?php page_footer();
 }
 function resend_otp_page(): never {
     $uid=(int)($_SESSION['pending_user_id']??0);$purpose=(string)($_GET['purpose']??'login');if(!$uid||!in_array($purpose,['register','login','reset'],true))go('login');
@@ -377,85 +1015,251 @@ function resend_otp_page(): never {
 }
 
 function forgot_page(): void {
-    $error='';
-    $step=(string)($_SESSION['forgot_step']??'username');
-    $user=null;
-    $questions=[];
-    if($step==='answers' && !empty($_SESSION['forgot_username'])){
-        $find=db()->prepare('SELECT user_id,email,username,locked_until,failed_login_count FROM users WHERE username=? LIMIT 1');
+    $error = '';
+   $step=(string)($_SESSION['forgot_step']??'username');
+
+if(!in_array($step,['username','answers'],true)){
+    $step='username';
+    $_SESSION['forgot_step']='username';
+}
+    $user = null;
+    $questions = [];
+
+    // LOAD USER AND REGISTERED SECURITY QUESTIONS
+    if ($step === 'answers' && !empty($_SESSION['forgot_username'])) {
+        $find = db()->prepare(
+            'SELECT user_id,email,username,locked_until,failed_login_count
+             FROM users WHERE username=? LIMIT 1'
+        );
         $find->execute([(string)$_SESSION['forgot_username']]);
-        $user=$find->fetch() ?: null;
-        if($user){
-            $q=db()->prepare('SELECT sq.question_id,sq.question_text,usa.answer_hash FROM user_security_answers usa JOIN security_questions sq ON sq.question_id=usa.question_id WHERE usa.user_id=? ORDER BY usa.question_id');
+        $user = $find->fetch() ?: null;
+
+        if ($user) {
+            $q = db()->prepare(
+                'SELECT sq.question_id, sq.question_text, usa.answer_hash
+                 FROM user_security_answers usa
+                 INNER JOIN security_questions sq
+                    ON sq.question_id = usa.question_id
+                 WHERE usa.user_id = ?
+                 ORDER BY usa.question_id'
+            );
             $q->execute([(int)$user['user_id']]);
-            $questions=$q->fetchAll();
-        }
-        if(count($questions)!==3){
-            $fallback=db()->query("SELECT question_id,question_text,'' AS answer_hash FROM security_questions WHERE is_active=1")->fetchAll();
-            shuffle($fallback);
-            $questions=array_slice($fallback,0,3);
+            $questions = $q->fetchAll();
         }
     }
-    if($_SERVER['REQUEST_METHOD']==='POST'){
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         verify_csrf();
-        try{
-            if(is_ip_blocked()) throw new RuntimeException('The supplied information could not be verified.');
-            if($step==='username'){
-                if(!captcha_valid()){
-                    log_event('CAPTCHA_FAILED','CAPTCHA failed during password recovery',null,(string)($_POST['username']??''));
-                    throw new RuntimeException('The supplied information could not be verified.');
+
+        try {
+            if (is_ip_blocked()) {
+                throw new RuntimeException(
+                    'The supplied information could not be verified.'
+                );
+            }
+
+            // STEP 1: USERNAME AND CAPTCHA
+            if ($step === 'username') {
+                if (!captcha_valid()) {
+                    log_event(
+                        'CAPTCHA_FAILED',
+                        'CAPTCHA failed during password recovery',
+                        null,
+                        (string)($_POST['username'] ?? '')
+                    );
+
+                    throw new RuntimeException(
+                        'The supplied information could not be verified.'
+                    );
                 }
-                $_SESSION['forgot_username']=trim((string)($_POST['username']??''));
-                log_event('RESET_REQUESTED','Password recovery was requested',null,(string)($_POST['username']??''));
-                $_SESSION['forgot_step']='answers';
+
+                $_SESSION['forgot_username'] =
+                    trim((string)($_POST['username'] ?? ''));
+
+                $_SESSION['forgot_step'] = 'answers';
+
+                log_event(
+                    'RESET_REQUESTED',
+                    'Password recovery was requested',
+                    null,
+                    (string)($_POST['username'] ?? '')
+                );
+
                 go('forgot');
             }
-            if($step==='answers'){
-                $accountLocked=$user && !empty($user['locked_until']) && strtotime((string)$user['locked_until'])>time();
-                $ok=(bool)$user && count($questions)===3 && !$accountLocked;
-                $answers=$_POST['security_answer']??[];
-                $confirmAnswers=$_POST['security_answer_confirm']??[];
-                $postedIds=$_POST['security_question_id']??[];
-                if(!is_array($answers)||!is_array($confirmAnswers)||!is_array($postedIds)) $ok=false;
-                foreach($questions as $i=>$question){
-                    $rawAnswer=$answers[$i]??null;
-                    $rawConfirm=$confirmAnswers[$i]??null;
-                    $rawQuestionId=$postedIds[$i]??null;
-                    if(!is_scalar($rawAnswer)||!is_scalar($rawConfirm)||!is_scalar($rawQuestionId)){$ok=false;continue;}
-                    $answer=normalize_answer((string)$rawAnswer);
-                    $confirm=normalize_answer((string)$rawConfirm);
-                    $validFormat=preg_match('/^[\p{L}]+(?: [\p{L}]+)*$/u',$answer) && !preg_match('/(.)\1\1/u',$answer) && text_length($answer)>=2 && text_length($answer)<=50;
-                    if((int)$rawQuestionId !== (int)$question['question_id'] || !$validFormat || $answer!==$confirm || !password_verify($answer,(string)$question['answer_hash'])) $ok=false;
+
+            // STEP 2: CHOOSE ONE SECURITY QUESTION
+            if ($step === 'answers') {
+                $accountLocked = $user
+                    && !empty($user['locked_until'])
+                    && strtotime((string)$user['locked_until']) > time();
+
+                $ok = (bool)$user
+                    && count($questions) === 3
+                    && !$accountLocked;
+
+                $rawAnswer = $_POST['security_answer'] ?? null;
+                $rawQuestionId = $_POST['security_question_id'] ?? null;
+
+                if (!is_scalar($rawAnswer) || !is_scalar($rawQuestionId)) {
+                    $ok = false;
                 }
-                if(!$ok){
-                    if($user && !$accountLocked){increment_account_failure($user,'SECURITY_ANSWER_FAILED',(string)$user['username']);}
-                    elseif(!$user){record_failure('SECURITY_ANSWER_FAILED',null,(string)($_SESSION['forgot_username']??''));}
-                    throw new RuntimeException('The supplied information could not be verified.');
+
+                $chosen = null;
+
+                if ($ok) {
+                    foreach ($questions as $candidate) {
+                        if ((int)$candidate['question_id'] === (int)$rawQuestionId) {
+                            $chosen = $candidate;
+                            break;
+                        }
+                    }
+
+                    if (!$chosen) {
+                        $ok = false;
+                    }
                 }
-                $_SESSION['pending_user_id']=(int)$user['user_id'];
-                $_SESSION['forgot_step']='otp';
-                issue_otp((int)$user['user_id'],'reset',(string)$user['email']);
-                go('otp',['purpose'=>'reset']);
+
+                if ($ok) {
+                    $answer = normalize_answer((string)$rawAnswer);
+
+                    $validFormat =
+                        preg_match('/^[\p{L}]+(?: [\p{L}]+)*$/u', $answer)
+                        && !preg_match('/(.)\1\1/u', $answer)
+                        && text_length($answer) >= 2
+                        && text_length($answer) <= 50;
+
+                    if (
+                        !$validFormat ||
+                        !password_verify(
+                            $answer,
+                            (string)$chosen['answer_hash']
+                        )
+                    ) {
+                        $ok = false;
+                    }
+                }
+
+                if (!$ok) {
+                    if ($user && !$accountLocked) {
+                        increment_account_failure(
+                            $user,
+                            'SECURITY_ANSWER_FAILED',
+                            (string)$user['username']
+                        );
+                    } elseif (!$user) {
+                        record_failure(
+                            'SECURITY_ANSWER_FAILED',
+                            null,
+                            (string)($_SESSION['forgot_username'] ?? '')
+                        );
+                    }
+
+                    throw new RuntimeException(
+                        'The supplied information could not be verified.'
+                    );
+                }
+
+                $_SESSION['pending_user_id'] = (int)$user['user_id'];
+                $_SESSION['forgot_step'] = 'otp';
+
+                issue_otp(
+                    (int)$user['user_id'],
+                    'reset',
+                    (string)$user['email']
+                );
+
+                go('otp', ['purpose' => 'reset']);
             }
-        }catch(Throwable $e){$error=public_error_message($e);}
+
+        } catch (Throwable $e) {
+            $error = public_error_message($e);
+        }
     }
+
     page_header('Forgot Password');
     show_flash();
-    if($error) err($error);
-    if(!empty($_SESSION['pending_user_id']) && $step==='otp') echo '<p class="alert warning"><a href="index.php?page=otp&amp;purpose=reset">Continue to reset OTP verification</a></p>';
-    if($step==='username'){
-        ?><form method="post" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><?php field('Username *','username','text','','required');?><div class="captcha"><img src="index.php?page=captcha" alt="CAPTCHA"><button type="button" class="secondary refresh-captcha">Refresh</button></div><?php field('CAPTCHA *','captcha','text','','maxlength="5" required');?><button>Continue</button></form><?php
-    }else{
-        ?><form method="post" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><p>Choose the following questions registered to your account and provide matching answers. If the account cannot be verified, the same generic response will be shown.</p><?php
-        if(count($questions)===3){foreach($questions as $i=>$question):?><p><strong>Choose the following question:</strong> <?=e($question['question_text'])?><input type="hidden" name="security_question_id[]" value="<?= (int)$question['question_id'] ?>"></p><label>Your Answer *<input name="security_answer[]" placeholder="Your Answer" required minlength="2" maxlength="50"></label><label>Re-enter Answer *<input name="security_answer_confirm[]" placeholder="Re-enter Answer" required minlength="2" maxlength="50"></label><?php endforeach;}else{for($i=1;$i<=3;$i++):?><p><strong>Choose the following question:</strong> Registered security question <?=$i?></p><label>Your Answer *<input name="security_answer[]" placeholder="Your Answer" required minlength="2" maxlength="50"></label><label>Re-enter Answer *<input name="security_answer_confirm[]" placeholder="Re-enter Answer" required minlength="2" maxlength="50"></label><?php endfor;}
-        ?><button>Verify Answers</button></form><?php
+
+    if ($error) {
+        err($error);
     }
+
+    // USERNAME FORM
+    if ($step === 'username') {
+        ?>
+        <form method="post" class="panel-form narrow">
+            <input type="hidden" name="csrf_token" value="<?=e(csrf())?>">
+            <?php recovery_steps(1); ?>
+
+            <?php field('Username *', 'username', 'text', '', 'required'); ?>
+
+            <div class="captcha">
+                <img src="index.php?page=captcha" alt="CAPTCHA">
+                <button type="button" class="secondary refresh-captcha">
+                    Refresh
+                </button>
+            </div>
+
+            <?php field('CAPTCHA *', 'captcha', 'text', '', 'maxlength="5" required'); ?>
+
+            <button>Continue</button>
+        </form>
+        <?php
+    }
+
+    // SECURITY QUESTION SELECTION FORM
+    elseif ($step === 'answers') {
+        ?>
+        <form method="post" class="panel-form narrow">
+            <input type="hidden" name="csrf_token" value="<?=e(csrf())?>">
+            <?php recovery_steps(2); ?>
+
+            <p>Select one of your three registered security questions.</p>
+
+            <?php if (count($questions) === 3) { ?>
+
+                <label>Security Question *
+                    <select name="security_question_id" required>
+                        <option value="">Select a question</option>
+
+                        <?php foreach ($questions as $question) { ?>
+                            <option value="<?= (int)$question['question_id'] ?>">
+                                <?=e($question['question_text'])?>
+                            </option>
+                        <?php } ?>
+
+                    </select>
+                </label>
+
+                <label>Your Answer *
+                    <input
+                        type="text"
+                        name="security_answer"
+                        placeholder="Enter your answer"
+                        minlength="2"
+                        maxlength="50"
+                        required
+                    >
+                </label>
+
+                <button type="submit">Verify Answer</button>
+
+            <?php } else { ?>
+
+                <p>The supplied information could not be verified.</p>
+
+            <?php } ?>
+
+        </form>
+        <?php
+    }
+
     page_footer();
 }
 
 function change_password_page(): void {
     $uid=(int)($_SESSION['reset_authorized_user_id']??0);if(!$uid){http_response_code(403);exit('Access denied. Complete the Forgot Password verification first.');}$error='';if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();try{$pw=(string)($_POST['password']??'');if(strlen($pw)<8||strlen($pw)>64||password_strength($pw)<=2)throw new RuntimeException('Password is Weak. Add a mix of uppercase, lowercase, numbers, and special characters.');if($pw!==($_POST['confirm_password']??''))throw new RuntimeException('Mismatch Password.');$pdo=db();$s=$pdo->prepare('SELECT password_hash,email,username FROM users WHERE user_id=?');$s->execute([$uid]);$user=$s->fetch();$hist=$pdo->prepare('SELECT password_hash FROM password_history WHERE user_id=? ORDER BY created_at DESC LIMIT 2');$hist->execute([$uid]);$old=$hist->fetchAll();if(password_verify($pw,$user['password_hash']))throw new RuntimeException('You cannot reuse a recent password.');foreach($old as $h)if(password_verify($pw,$h['password_hash']))throw new RuntimeException('You cannot reuse a recent password.');$pdo->beginTransaction();$pdo->prepare('INSERT INTO password_history(user_id,password_hash) VALUES(?,?)')->execute([$uid,$user['password_hash']]);$pdo->prepare('UPDATE users SET password_hash=?,failed_login_count=0,locked_until=NULL WHERE user_id=?')->execute([password_hash($pw,PASSWORD_DEFAULT),$uid]);$pdo->commit();log_event('PASSWORD_CHANGED','Password changed after recovery',$uid,$user['username']);$mailNotice='';try{send_plain_security_email($user['email'],APP_NAME.' — Password changed','<p>Successfully Change Password.</p><p>If this was not you, contact the school administrator immediately.</p>');log_event('ALERT_EMAIL_SENT','Password-changed alert email sent',$uid,$user['username']);}catch(Throwable $mailError){log_event('ALERT_EMAIL_FAILED','Password changed but alert email could not be sent',$uid,$user['username']);$mailNotice=' The password was changed, but the email alert could not be sent; contact the administrator.';}unset($_SESSION['reset_authorized_user_id'],$_SESSION['forgot_step'],$_SESSION['forgot_username']);flash('Successfully Change Password.'.$mailNotice,$mailNotice?'warning':'success');go('login');}catch(Throwable $e){if(isset($pdo)&&$pdo instanceof PDO&&$pdo->inTransaction())$pdo->rollBack();$error=public_error_message($e);}}
-    page_header('Change Password');if($error)err($error);?><form method="post" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><label>Enter Password *<input type="password" name="password" id="changePassword" minlength="8" maxlength="64" required autocomplete="new-password"><small id="changeStrengthText">Password strength: —</small></label><?php field('Re-enter Password *','confirm_password','password','','minlength="8" maxlength="64" required autocomplete="new-password"');?><button>Save New Password</button></form><?php page_footer();
+    page_header('Change Password');if($error)err($error);?><form method="post" class="panel-form narrow"><input type="hidden" name="csrf_token" value="<?=e(csrf())?>"><?php recovery_steps(4); ?><label>Enter Password *<input type="password" name="password" id="changePassword" minlength="8" maxlength="64" required autocomplete="new-password"><small id="changeStrengthText">Password strength: —</small></label><?php field('Re-enter Password *','confirm_password','password','','minlength="8" maxlength="64" required autocomplete="new-password"');?><button>Save New Password</button></form><?php page_footer();
 }
 
 function dashboard_page(): void {
